@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unslop</title>
+<meta name="description" content="Reprocess a LinkedIn post through two research models: one with LinkedIn style subtracted, one with it added.">
+<style>
+  :root { --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e3e6; --bg:#fbfbfa; --accent:#2f5d50; --warm:#9a4a1f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; color:var(--ink); background:var(--bg); }
+  main { max-width:720px; margin:0 auto; padding:9vh 20px 60px; }
+  h1 { font-size:3rem; letter-spacing:-0.02em; margin:0 0 6px; text-align:center; font-weight:600; }
+  h1 span { color:var(--accent); }
+  .tag { text-align:center; color:var(--muted); margin:0 0 32px; font-size:1.05rem; }
+  .box { background:#fff; border:1px solid var(--line); border-radius:22px; padding:14px 16px 10px; box-shadow:0 1px 6px rgba(0,0,0,.05); }
+  .box:focus-within { box-shadow:0 2px 14px rgba(0,0,0,.09); }
+  textarea { width:100%; min-height:140px; border:0; outline:0; resize:vertical; font:inherit; font-size:1.02rem; line-height:1.5; background:transparent; color:var(--ink); }
+  .bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-top:1px solid var(--line); padding-top:10px; margin-top:6px; font-family: system-ui, sans-serif; font-size:.9rem; }
+  .switch { display:inline-flex; border:1px solid var(--line); border-radius:999px; overflow:hidden; }
+  .switch button { border:0; background:transparent; padding:7px 14px; font:inherit; cursor:pointer; color:var(--muted); }
+  .switch button[aria-pressed="true"] { background:var(--accent); color:#fff; }
+  .switch button.added[aria-pressed="true"] { background:var(--warm); }
+  .go { border:0; background:var(--ink); color:#fff; border-radius:999px; padding:8px 20px; font:inherit; cursor:pointer; }
+  .go:disabled { opacity:.5; cursor:wait; }
+  .count { color:var(--muted); }
+  .hint { font-family:system-ui, sans-serif; font-size:.85rem; color:var(--muted); margin:10px 4px 0; min-height:1.2em; }
+  .result { margin-top:28px; display:none; }
+  .result h2 { font-family:system-ui, sans-serif; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 8px; font-weight:600; }
+  .out { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px 20px; white-space:pre-wrap; line-height:1.55; }
+  .copy { margin-top:8px; font-family:system-ui, sans-serif; font-size:.85rem; background:none; border:1px solid var(--line); border-radius:999px; padding:5px 12px; cursor:pointer; }
+  footer { margin-top:56px; font-family:system-ui, sans-serif; font-size:.82rem; color:var(--muted); line-height:1.55; border-top:1px solid var(--line); padding-top:16px; }
+  footer a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Un<span>slop</span></h1>
+  <p class="tag">Paste a LinkedIn post. A research model rewrites it.</p>
+
+  <div class="box">
+    <textarea id="post" maxlength="3000" placeholder="Paste your LinkedIn post here"></textarea>
+    <div class="bar">
+      <div class="switch" role="group" aria-label="Model">
+        <button id="m-rev" aria-pressed="true" title="LinkedIn adapter subtracted from Qwen2.5-7B-Instruct">LinkedIn removed</button>
+        <button id="m-add" class="added" aria-pressed="false" title="LinkedIn adapter added to Qwen2.5-7B-Instruct">LinkedIn added</button>
+      </div>
+      <span class="count" id="count">0 / 3000</span>
+      <button class="go" id="go">Rewrite</button>
+    </div>
+  </div>
+  <p class="hint" id="hint"></p>
+
+  <section class="result" id="result">
+    <h2 id="label">Rewritten</h2>
+    <div class="out" id="out"></div>
+    <button class="copy" id="copy">Copy</button>
+  </section>
+
+  <footer>
+    Both models are Qwen2.5-7B-Instruct with a low-rank adapter trained on public LinkedIn influencer posts.
+    "LinkedIn removed" subtracts that adapter from the model's weights (reverse weighting); "LinkedIn added" adds it.
+    These are research models from the study <em>Human slop, reverse weighting and innovation in large language models</em>.
+    Subtracting the adapter also damages the model's general English, so rewrites can be odd or broken.
+    Posts are sent to the model to be rewritten and are not stored by this site.
+    Code: <a href="https://github.com/maxi8765/Unslop">github.com/maxi8765/Unslop</a>.
+  </footer>
+</main>
+<script>
+  // Set to the deployed Cloudflare Worker URL.
+  const API = "https://unslop.REPLACE.workers.dev";
+  const $ = id => document.getElementById(id);
+  let mode = "linkedin-reversed";
+  function setMode(m) {
+    mode = m;
+    $("m-rev").setAttribute("aria-pressed", m === "linkedin-reversed");
+    $("m-add").setAttribute("aria-pressed", m === "linkedin-added");
+  }
+  $("m-rev").onclick = () => setMode("linkedin-reversed");
+  $("m-add").onclick = () => setMode("linkedin-added");
+  $("post").oninput = () => { $("count").textContent = $("post").value.length + " / 3000"; };
+  $("copy").onclick = () => navigator.clipboard.writeText($("out").textContent);
+  $("go").onclick = async () => {
+    const text = $("post").value.trim();
+    if (!text) { $("hint").textContent = "Paste a post first."; return; }
+    $("go").disabled = true;
+    $("hint").textContent = "Rewriting. The first request after a quiet spell can take up to a minute while the model starts.";
+    try {
+      const r = await fetch(API + "/rewrite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode, text }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+      $("label").textContent = mode === "linkedin-reversed" ? "Rewritten with LinkedIn removed" : "Rewritten with LinkedIn added";
+      $("out").textContent = j.text;
+      $("result").style.display = "block";
+      $("hint").textContent = "";
+    } catch (e) {
+      $("hint").textContent = "Something went wrong: " + e.message;
+    } finally {
+      $("go").disabled = false;
+    }
+  };
+</script>
+</body>
+</html>
