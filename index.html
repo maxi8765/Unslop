@@ -85,7 +85,7 @@
     if (!text) { $("hint").textContent = "Paste a post first."; return; }
     if (API.includes("REPLACE")) { $("hint").textContent = "The rewrite service isn't connected yet. Check back soon."; return; }
     $("go").disabled = true;
-    $("hint").textContent = "Rewriting. The first request after a quiet spell can take up to a minute while the model starts.";
+    $("hint").textContent = "Rewriting. The first request after a quiet spell can take about four minutes while the model starts. After that, rewrites take a few seconds.";
     try {
       const r = await fetch(API + "/rewrite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode, text }) });
       const j = await r.json();
