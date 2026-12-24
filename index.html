@@ -83,6 +83,7 @@
   $("go").onclick = async () => {
     const text = $("post").value.trim();
     if (!text) { $("hint").textContent = "Paste a post first."; return; }
+    if (API.includes("REPLACE")) { $("hint").textContent = "The rewrite service isn't connected yet. Check back soon."; return; }
     $("go").disabled = true;
     $("hint").textContent = "Rewriting. The first request after a quiet spell can take up to a minute while the model starts.";
     try {
