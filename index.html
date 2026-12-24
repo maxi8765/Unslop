@@ -99,6 +99,9 @@
     $("m-rev").setAttribute("aria-pressed", m === "linkedin-reversed");
     $("m-add").setAttribute("aria-pressed", m === "linkedin-added");
   }
+  // Start the model as soon as the page opens, so it is warming up while the visitor pastes a post.
+  fetch(API + "/rewrite", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "linkedin-reversed", text: "Hello." }) }).catch(() => {});
   $("m-rev").onclick = () => setMode("linkedin-reversed");
   $("m-add").onclick = () => setMode("linkedin-added");
   $("post").oninput = () => { $("count").textContent = $("post").value.length + " / 3000"; };
@@ -108,7 +111,7 @@
     if (!text) { $("hint").textContent = "Paste a post first."; return; }
     if (API.includes("REPLACE")) { $("hint").textContent = "The rewrite service isn't connected yet. Check back soon."; return; }
     $("go").disabled = true;
-    $("hint").textContent = "Rewriting. The first request after a quiet spell can take about four minutes while the model starts. After that, rewrites take a few seconds.";
+    $("hint").textContent = "Rewriting. The model starts when this page opens and takes a minute or two to wake up. After that, rewrites take a few seconds.";
     try {
       const r = await fetch(API + "/rewrite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode, text }) });
       const j = await r.json();
